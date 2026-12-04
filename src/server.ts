@@ -85,8 +85,8 @@ export function createServer() {
 
     socket.on("participant:join-room", (room, acknowledge) => {
       const result = participants.joinRoom(socket.id, room);
-      acknowledge?.(result);
       if (!result.ok) {
+        acknowledge?.(result);
         return;
       }
 
@@ -104,8 +104,19 @@ export function createServer() {
         members: result.members,
       });
       const activePoll = activePolls.get(result.room);
+      let restoredPoll: Poll | undefined;
+      let restoredResults: PollResults | undefined;
+      let selectedChoice: number | undefined;
       if (activePoll) {
         const results = getPollResults(result.room, activePoll);
+        const participantPseudo = participants.getPseudo(socket.id);
+        const voterKey = participantPseudo?.toLocaleLowerCase("fr");
+        selectedChoice = voterKey ? activePoll.votes.get(voterKey) : undefined;
+        restoredPoll = {
+          ...activePoll.poll,
+          choices: [...activePoll.poll.choices],
+        };
+        restoredResults = results;
         socket.emit("poll:opened", {
           ...activePoll.poll,
           choices: [...activePoll.poll.choices],
@@ -114,6 +125,12 @@ export function createServer() {
         });
         socket.emit("poll:results", results);
       }
+      acknowledge?.({
+        ...result,
+        poll: restoredPoll,
+        results: restoredResults,
+        selectedChoice,
+      });
       broadcastAnimatorPresence();
     });
 

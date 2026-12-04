@@ -468,7 +468,7 @@ test("a participant cannot vote again after reconnecting with the same pseudo", 
   await acknowledge(reconnectedParticipant, "participant:connect", "  camille  ");
   const reopenedPoll = nextEvent(reconnectedParticipant, "poll:opened");
   const currentResults = nextEvent(reconnectedParticipant, "poll:results");
-  await acknowledge(reconnectedParticipant, "participant:join-room", ROOMS[0]);
+  const restoredJoin = await acknowledge(reconnectedParticipant, "participant:join-room", ROOMS[0]);
 
   const expectedPoll = {
     room: ROOMS[0],
@@ -479,6 +479,8 @@ test("a participant cannot vote again after reconnecting with the same pseudo", 
   };
   assert.deepEqual(await reopenedPoll, expectedPoll);
   assert.deepEqual(await currentResults, expectedPoll);
+  assert.equal(restoredJoin.selectedChoice, 0);
+  assert.deepEqual(restoredJoin.results, expectedPoll);
   assert.deepEqual(await acknowledge(reconnectedParticipant, "participant:vote", 1), {
     ok: false,
     error: "Vote déjà fait.",

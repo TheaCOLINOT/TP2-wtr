@@ -49,6 +49,9 @@ export type JoinRoomResult =
       room: RoomName;
       participant: Participant;
       members: string[];
+      poll?: Poll;
+      results?: PollResults;
+      selectedChoice?: number;
     }
   | { ok: false; error: string };
 
