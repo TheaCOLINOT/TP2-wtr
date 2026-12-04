@@ -423,6 +423,68 @@ test("accepted votes update only their room members and authenticated animators"
   assert.equal(await noStatusForDuplicateVote, true);
 });
 
+test("a participant cannot vote again after reconnecting with the same pseudo", async (t) => {
+  const previousAnimatorToken = process.env.ANIMATOR_TOKEN;
+  process.env.ANIMATOR_TOKEN = "test-animateur-token";
+  const server = createServer();
+  server.httpServer.listen(0);
+  await new Promise((resolve) => server.httpServer.once("listening", resolve));
+  const address = `http://localhost:${server.httpServer.address().port}`;
+  const animator = await openClient(address);
+  const participant = await openClient(address);
+  const roomMember = await openClient(address);
+  const clients = [animator, participant, roomMember];
+
+  t.after(async () => {
+    for (const client of clients) {
+      client.disconnect();
+    }
+    await new Promise((resolve) => server.io.close(resolve));
+    if (previousAnimatorToken === undefined) {
+      delete process.env.ANIMATOR_TOKEN;
+    } else {
+      process.env.ANIMATOR_TOKEN = previousAnimatorToken;
+    }
+  });
+
+  await acknowledge(animator, "animator:authenticate", "test-animateur-token");
+  await acknowledge(participant, "participant:connect", "Camille");
+  await acknowledge(participant, "participant:join-room", ROOMS[0]);
+  await acknowledge(roomMember, "participant:connect", "Alex");
+  await acknowledge(roomMember, "participant:join-room", ROOMS[0]);
+  await acknowledge(animator, "animator:open-poll", {
+    room: ROOMS[0],
+    question: "Question ?",
+    choices: ["Oui", "Non"],
+  });
+  assert.deepEqual(await acknowledge(participant, "participant:vote", 0), { ok: true });
+
+  const roomAfterDisconnect = nextRoomMembers(roomMember, ROOMS[0]);
+  participant.disconnect();
+  assert.deepEqual(await roomAfterDisconnect, ["Alex"]);
+
+  const reconnectedParticipant = await openClient(address);
+  clients.push(reconnectedParticipant);
+  await acknowledge(reconnectedParticipant, "participant:connect", "  camille  ");
+  const reopenedPoll = nextEvent(reconnectedParticipant, "poll:opened");
+  const currentResults = nextEvent(reconnectedParticipant, "poll:results");
+  await acknowledge(reconnectedParticipant, "participant:join-room", ROOMS[0]);
+
+  const expectedPoll = {
+    room: ROOMS[0],
+    question: "Question ?",
+    choices: ["Oui", "Non"],
+    counts: [1, 0],
+    totalVotes: 1,
+  };
+  assert.deepEqual(await reopenedPoll, expectedPoll);
+  assert.deepEqual(await currentResults, expectedPoll);
+  assert.deepEqual(await acknowledge(reconnectedParticipant, "participant:vote", 1), {
+    ok: false,
+    error: "Vote déjà fait.",
+  });
+});
+
 test("animators close polls, reject later votes, and broadcast final results", async (t) => {
   const previousAnimatorToken = process.env.ANIMATOR_TOKEN;
   process.env.ANIMATOR_TOKEN = "test-animateur-token";

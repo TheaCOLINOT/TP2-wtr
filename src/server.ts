@@ -151,12 +151,13 @@ export function createServer() {
         return;
       }
 
-      if (activePoll.votes.has(pseudo)) {
+      const voterKey = pseudo.toLocaleLowerCase("fr");
+      if (activePoll.votes.has(voterKey)) {
         acknowledge?.({ ok: false, error: "Vote déjà fait." });
         return;
       }
 
-      activePoll.votes.set(pseudo, choiceIndex);
+      activePoll.votes.set(voterKey, choiceIndex);
       broadcastPollResults(room, activePoll);
       acknowledge?.({ ok: true });
     });
