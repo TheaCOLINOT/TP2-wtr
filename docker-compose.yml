@@ -5,7 +5,7 @@ services:
       dockerfile: Dockerfile
     environment:
       PORT: 3001
-      ANIMATOR_TOKEN: "${ANIMATOR_TOKEN:?Définissez ANIMATOR_TOKEN dans votre fichier .env}"
+      ANIMATOR_TOKEN: "${ANIMATOR_TOKEN:-local-development-token}"
     ports:
       - "3001:3001"
     healthcheck:
