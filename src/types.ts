@@ -16,6 +16,12 @@ export interface PresenceSnapshot {
   rooms: RoomMembers[];
 }
 
+export interface Poll {
+  room: RoomName;
+  question: string;
+  choices: string[];
+}
+
 export type ConnectResult =
   | { ok: true; participant: Participant }
   | { ok: false; error: string };
@@ -34,6 +40,10 @@ export type AuthenticationResult =
   | { ok: true }
   | { ok: false; error: string };
 
+export type PollOpenResult =
+  | { ok: true; poll: Poll }
+  | { ok: false; error: string };
+
 export interface ClientToServerEvents {
   "participant:connect": (
     pseudo: unknown,
@@ -47,12 +57,17 @@ export interface ClientToServerEvents {
     token: unknown,
     acknowledge?: (result: AuthenticationResult) => void,
   ) => void;
+  "animator:open-poll": (
+    request: unknown,
+    acknowledge?: (result: PollOpenResult) => void,
+  ) => void;
 }
 
 export interface ServerToClientEvents {
   rooms: (rooms: readonly RoomName[]) => void;
   "room:members": (message: RoomMembers) => void;
   "animator:presence": (snapshot: PresenceSnapshot) => void;
+  "poll:opened": (poll: Poll) => void;
 }
 
 export interface InterServerEvents {}

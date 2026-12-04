@@ -6,9 +6,19 @@ import {
   ROOMS,
   type ClientToServerEvents,
   type InterServerEvents,
+  type Poll,
+  type RoomName,
   type ServerToClientEvents,
   type SocketData,
 } from "./types";
+
+function isRoomName(room: unknown): room is RoomName {
+  return typeof room === "string" && ROOMS.some((candidate) => candidate === room);
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null;
+}
 
 export function createServer() {
   const app = express();
@@ -21,6 +31,7 @@ export function createServer() {
   >(httpServer, { transports: ["websocket"] });
   const participants = new ParticipantStore();
   const animatorSocketIds = new Set<string>();
+  const activePolls = new Map<RoomName, Poll>();
   const animatorToken = process.env.ANIMATOR_TOKEN;
 
   function broadcastAnimatorPresence(): void {
@@ -78,6 +89,65 @@ export function createServer() {
       animatorSocketIds.add(socket.id);
       acknowledge?.({ ok: true });
       socket.emit("animator:presence", participants.getPresence());
+    });
+
+    socket.on("animator:open-poll", (request, acknowledge) => {
+      if (!animatorSocketIds.has(socket.id)) {
+        acknowledge?.({
+          ok: false,
+          error: "Authentifiez-vous comme animateur avant d'ouvrir un sondage.",
+        });
+        return;
+      }
+
+      if (!isRecord(request)) {
+        acknowledge?.({ ok: false, error: "Les données du sondage sont invalides." });
+        return;
+      }
+
+      const { room, question, choices } = request;
+      if (!isRoomName(room)) {
+        acknowledge?.({ ok: false, error: "Cette salle n'existe pas." });
+        return;
+      }
+
+      if (typeof question !== "string" || question.trim() === "") {
+        acknowledge?.({
+          ok: false,
+          error: "La question du sondage ne peut pas être vide.",
+        });
+        return;
+      }
+
+      if (
+        !Array.isArray(choices) ||
+        choices.length < 2 ||
+        choices.length > 4 ||
+        !choices.every((choice) => typeof choice === "string" && choice.trim() !== "")
+      ) {
+        acknowledge?.({
+          ok: false,
+          error: "Un sondage doit contenir 2 à 4 choix non vides.",
+        });
+        return;
+      }
+
+      if (activePolls.has(room)) {
+        acknowledge?.({
+          ok: false,
+          error: "Un sondage est déjà ouvert dans cette salle.",
+        });
+        return;
+      }
+
+      const poll: Poll = {
+        room,
+        question: question.trim(),
+        choices: choices.map((choice) => choice.trim()),
+      };
+      activePolls.set(room, poll);
+      io.to(room).emit("poll:opened", poll);
+      acknowledge?.({ ok: true, poll: { ...poll, choices: [...poll.choices] } });
     });
 
     socket.on("disconnect", () => {

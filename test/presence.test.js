@@ -146,6 +146,116 @@ test("animators authenticate and receive live room presence", async (t) => {
   assert.equal(receivedPresenceAfterFailure, false);
 });
 
+test("authenticated animators open one valid poll per room", async (t) => {
+  const previousAnimatorToken = process.env.ANIMATOR_TOKEN;
+  process.env.ANIMATOR_TOKEN = "test-animateur-token";
+  const server = createServer();
+  server.httpServer.listen(0);
+  await new Promise((resolve) => server.httpServer.once("listening", resolve));
+  const address = `http://localhost:${server.httpServer.address().port}`;
+  const animator = await openClient(address);
+  const participant = await openClient(address);
+
+  t.after(async () => {
+    animator.disconnect();
+    participant.disconnect();
+    await new Promise((resolve) => server.io.close(resolve));
+    if (previousAnimatorToken === undefined) {
+      delete process.env.ANIMATOR_TOKEN;
+    } else {
+      process.env.ANIMATOR_TOKEN = previousAnimatorToken;
+    }
+  });
+
+  assert.deepEqual(
+    await acknowledge(animator, "animator:open-poll", {
+      room: ROOMS[0],
+      question: "Question ?",
+      choices: ["Oui", "Non"],
+    }),
+    {
+      ok: false,
+      error: "Authentifiez-vous comme animateur avant d'ouvrir un sondage.",
+    },
+  );
+  await acknowledge(animator, "animator:authenticate", "test-animateur-token");
+
+  assert.match(
+    (await acknowledge(animator, "animator:open-poll", {
+      room: ROOMS[0],
+      question: "  ",
+      choices: ["Oui", "Non"],
+    })).error,
+    /question/,
+  );
+  assert.match(
+    (await acknowledge(animator, "animator:open-poll", {
+      room: ROOMS[0],
+      question: "Question ?",
+      choices: ["Oui"],
+    })).error,
+    /2 à 4 choix/,
+  );
+  assert.match(
+    (await acknowledge(animator, "animator:open-poll", {
+      room: ROOMS[0],
+      question: "Question ?",
+      choices: ["Oui", " ", "Peut-être"],
+    })).error,
+    /2 à 4 choix/,
+  );
+  assert.match(
+    (await acknowledge(animator, "animator:open-poll", {
+      room: ROOMS[0],
+      question: "Question ?",
+      choices: ["A", "B", "C", "D", "E"],
+    })).error,
+    /2 à 4 choix/,
+  );
+
+  await acknowledge(participant, "participant:connect", "Camille");
+  await acknowledge(participant, "participant:join-room", ROOMS[0]);
+  const pollOpened = new Promise((resolve) => {
+    participant.once("poll:opened", resolve);
+  });
+  assert.deepEqual(
+    await acknowledge(animator, "animator:open-poll", {
+      room: ROOMS[0],
+      question: "  Question ?  ",
+      choices: [" Oui ", "Non"],
+    }),
+    {
+      ok: true,
+      poll: { room: ROOMS[0], question: "Question ?", choices: ["Oui", "Non"] },
+    },
+  );
+  assert.deepEqual(await pollOpened, {
+    room: ROOMS[0],
+    question: "Question ?",
+    choices: ["Oui", "Non"],
+  });
+
+  assert.deepEqual(
+    await acknowledge(animator, "animator:open-poll", {
+      room: ROOMS[0],
+      question: "Deuxième question ?",
+      choices: ["Oui", "Non"],
+    }),
+    {
+      ok: false,
+      error: "Un sondage est déjà ouvert dans cette salle.",
+    },
+  );
+  assert.equal(
+    (await acknowledge(animator, "animator:open-poll", {
+      room: ROOMS[1],
+      question: "Question avec quatre choix ?",
+      choices: ["A", "B", "C", "D"],
+    })).ok,
+    true,
+  );
+});
+
 test("animator authentication is refused when ANIMATOR_TOKEN is missing", async (t) => {
   const previousAnimatorToken = process.env.ANIMATOR_TOKEN;
   delete process.env.ANIMATOR_TOKEN;
