@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7fb">
+    <title>Sondages en direct</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <p class="eyebrow">Salon de conférences</p>
+        <h1>Sondages en direct</h1>
+        <p class="subtitle">Rejoignez une salle et retrouvez les personnes présentes.</p>
+      </header>
+
+      <section id="login-panel" class="panel" aria-labelledby="login-title">
+        <h2 id="login-title">Connexion</h2>
+        <form id="login-form">
+          <label for="pseudo">Votre pseudo</label>
+          <div class="form-row">
+            <input id="pseudo" name="pseudo" autocomplete="nickname" required>
+            <button type="submit">Se connecter</button>
+          </div>
+          <p id="login-message" class="message" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section id="participant-panel" class="panel" aria-labelledby="welcome-title" hidden>
+        <div class="welcome-row">
+          <div>
+            <h2 id="welcome-title">Bienvenue</h2>
+            <p id="connection-message" class="subtitle"></p>
+          </div>
+          <span class="connection-indicator">Connecté</span>
+        </div>
+
+        <div class="room-layout">
+          <div>
+            <h3>Choisir une salle</h3>
+            <div id="room-list" class="room-list" aria-label="Salles disponibles"></div>
+            <p id="room-message" class="message" role="status" aria-live="polite"></p>
+          </div>
+
+          <section id="members-panel" class="members-panel" aria-live="polite" hidden>
+            <h3 id="members-title">Présents</h3>
+            <p id="members-count" class="members-count"></p>
+            <ul id="members-list"></ul>
+          </section>
+        </div>
+      </section>
+    </main>
+    <script src="/socket.io/socket.io.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>
