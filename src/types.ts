@@ -20,6 +20,8 @@ export interface Poll {
   room: RoomName;
   question: string;
   choices: string[];
+  counts?: number[];
+  totalVotes?: number;
 }
 
 export interface PollResults {
@@ -99,6 +101,7 @@ export interface ServerToClientEvents {
   "animator:presence": (snapshot: PresenceSnapshot) => void;
   "animator:poll-status": (status: AnimatorPollStatus) => void;
   "poll:opened": (poll: Poll) => void;
+  "poll:results": (results: PollResults) => void;
   "poll:closed": (results: PollResults) => void;
 }
 

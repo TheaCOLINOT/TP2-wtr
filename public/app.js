@@ -69,6 +69,12 @@ socket.on("poll:closed", (results) => {
   }
 });
 
+socket.on("poll:results", (results) => {
+  if (results.room === activeRoom) {
+    renderLivePollResults(results);
+  }
+});
+
 loginForm.addEventListener("submit", (event) => {
   event.preventDefault();
   loginMessage.textContent = "";
@@ -141,6 +147,28 @@ function renderPoll(poll) {
     input.required = index === 0;
     label.append(input, document.createTextNode(choice));
     pollChoices.append(label);
+  });
+
+  if (poll.counts && poll.totalVotes !== undefined) {
+    renderLivePollResults({
+      room: poll.room,
+      question: poll.question,
+      choices: poll.choices,
+      counts: poll.counts,
+      totalVotes: poll.totalVotes,
+    });
+  }
+}
+
+function renderLivePollResults(results) {
+  pollResultsPanel.hidden = false;
+  pollResultsCount.textContent = `${results.totalVotes} ${results.totalVotes === 1 ? "vote" : "votes"} au total`;
+  pollResultsList.replaceChildren();
+
+  results.choices.forEach((choice, index) => {
+    const item = document.createElement("li");
+    item.textContent = `${choice} : ${results.counts[index]} ${results.counts[index] === 1 ? "vote" : "votes"}`;
+    pollResultsList.append(item);
   });
 }
 

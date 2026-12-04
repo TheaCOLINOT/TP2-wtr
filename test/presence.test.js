@@ -271,6 +271,61 @@ test("authenticated animators open one valid poll per room", async (t) => {
   );
 });
 
+test("late participants receive an open poll and its current results", async (t) => {
+  const previousAnimatorToken = process.env.ANIMATOR_TOKEN;
+  process.env.ANIMATOR_TOKEN = "test-animateur-token";
+  const server = createServer();
+  server.httpServer.listen(0);
+  await new Promise((resolve) => server.httpServer.once("listening", resolve));
+  const address = `http://localhost:${server.httpServer.address().port}`;
+  const animator = await openClient(address);
+  const firstParticipant = await openClient(address);
+  const lateParticipant = await openClient(address);
+
+  t.after(async () => {
+    animator.disconnect();
+    firstParticipant.disconnect();
+    lateParticipant.disconnect();
+    await new Promise((resolve) => server.io.close(resolve));
+    if (previousAnimatorToken === undefined) {
+      delete process.env.ANIMATOR_TOKEN;
+    } else {
+      process.env.ANIMATOR_TOKEN = previousAnimatorToken;
+    }
+  });
+
+  await acknowledge(animator, "animator:authenticate", "test-animateur-token");
+  await acknowledge(firstParticipant, "participant:connect", "Camille");
+  await acknowledge(firstParticipant, "participant:join-room", ROOMS[0]);
+
+  await acknowledge(animator, "animator:open-poll", {
+    room: ROOMS[0],
+    question: "Question ?",
+    choices: ["Oui", "Non"],
+  });
+  assert.deepEqual(await acknowledge(firstParticipant, "participant:vote", 0), { ok: true });
+
+  const opened = nextEvent(lateParticipant, "poll:opened");
+  const liveResults = nextEvent(lateParticipant, "poll:results");
+  await acknowledge(lateParticipant, "participant:connect", "Alex");
+  await acknowledge(lateParticipant, "participant:join-room", ROOMS[0]);
+
+  assert.deepEqual(await opened, {
+    room: ROOMS[0],
+    question: "Question ?",
+    choices: ["Oui", "Non"],
+    counts: [1, 0],
+    totalVotes: 1,
+  });
+  assert.deepEqual(await liveResults, {
+    room: ROOMS[0],
+    question: "Question ?",
+    choices: ["Oui", "Non"],
+    counts: [1, 0],
+    totalVotes: 1,
+  });
+});
+
 test("animators close polls, reject later votes, and broadcast final results", async (t) => {
   const previousAnimatorToken = process.env.ANIMATOR_TOKEN;
   process.env.ANIMATOR_TOKEN = "test-animateur-token";

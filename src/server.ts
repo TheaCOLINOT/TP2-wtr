@@ -35,6 +35,27 @@ export function createServer() {
   const activePolls = new Map<RoomName, { poll: Poll; votes: Map<string, number> }>();
   const animatorToken = process.env.ANIMATOR_TOKEN;
 
+  function getPollResults(room: RoomName, activePoll: { poll: Poll; votes: Map<string, number> }): PollResults {
+    const counts = activePoll.poll.choices.map(() => 0);
+    for (const choiceIndex of activePoll.votes.values()) {
+      counts[choiceIndex] += 1;
+    }
+    return {
+      room,
+      question: activePoll.poll.question,
+      choices: [...activePoll.poll.choices],
+      counts,
+      totalVotes: activePoll.votes.size,
+    };
+  }
+
+  function broadcastPollResults(room: RoomName, activePoll: { poll: Poll; votes: Map<string, number> }): PollResults {
+    const results = getPollResults(room, activePoll);
+    io.to(room).emit("poll:results", results);
+    broadcastPollStatus(room, activePoll.poll, results);
+    return results;
+  }
+
   function broadcastPollStatus(
     room: RoomName,
     poll: Poll | null,
@@ -83,7 +104,14 @@ export function createServer() {
       });
       const activePoll = activePolls.get(result.room);
       if (activePoll) {
-        socket.emit("poll:opened", activePoll.poll);
+        const results = getPollResults(result.room, activePoll);
+        socket.emit("poll:opened", {
+          ...activePoll.poll,
+          choices: [...activePoll.poll.choices],
+          counts: [...results.counts],
+          totalVotes: results.totalVotes,
+        });
+        socket.emit("poll:results", results);
       }
       broadcastAnimatorPresence();
     });
@@ -117,6 +145,7 @@ export function createServer() {
       }
 
       activePoll.votes.set(socket.id, choiceIndex);
+      broadcastPollResults(room, activePoll);
       acknowledge?.({ ok: true });
     });
 
@@ -141,6 +170,7 @@ export function createServer() {
         socket.emit("animator:poll-status", {
           room,
           poll: activePoll?.poll ?? null,
+          results: activePoll ? getPollResults(room, activePoll) : undefined,
         });
       }
     });
@@ -199,9 +229,10 @@ export function createServer() {
         question: question.trim(),
         choices: choices.map((choice) => choice.trim()),
       };
-      activePolls.set(room, { poll, votes: new Map() });
+      const activePoll = { poll, votes: new Map<string, number>() };
+      activePolls.set(room, activePoll);
       io.to(room).emit("poll:opened", poll);
-      broadcastPollStatus(room, poll);
+      broadcastPollStatus(room, poll, getPollResults(room, activePoll));
       acknowledge?.({ ok: true, poll: { ...poll, choices: [...poll.choices] } });
     });
 
