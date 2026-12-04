@@ -1,4 +1,4 @@
-const socket = io();
+const socket = io("http://localhost:3001", { transports: ["websocket"] });
 
 const loginPanel = document.querySelector("#login-panel");
 const loginForm = document.querySelector("#login-form");

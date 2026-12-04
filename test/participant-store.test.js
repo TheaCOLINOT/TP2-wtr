@@ -1,6 +1,6 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { ParticipantStore, ROOMS } = require("../participant-store");
+const { ParticipantStore, ROOMS } = require("../dist/participant-store");
 
 test("refuses a missing or blank pseudo", () => {
   const store = new ParticipantStore();

@@ -73,6 +73,18 @@ h3 {
   line-height: 1.6;
 }
 
+.page-link {
+  display: inline-block;
+  margin-top: 0.9rem;
+  color: #3158d5;
+  font-weight: 650;
+  text-decoration: none;
+}
+
+.page-link:hover {
+  text-decoration: underline;
+}
+
 .panel {
   padding: clamp(1.25rem, 5vw, 2rem);
   border: 1px solid #e3e8f1;
@@ -206,6 +218,41 @@ input:focus-visible {
   border: 1px solid #e7ebf3;
   border-radius: 0.55rem;
   background: #fff;
+}
+
+.animator-room-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+  margin-top: 1.5rem;
+}
+
+.animator-room {
+  padding: 1.1rem;
+  box-shadow: none;
+}
+
+.animator-room h3 {
+  margin-bottom: 0.35rem;
+}
+
+.animator-room ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.animator-room li {
+  padding: 0.55rem 0.65rem;
+  border: 1px solid #e7ebf3;
+  border-radius: 0.55rem;
+  background: #fff;
+}
+
+.animator-room .empty-room {
+  color: #68768e;
 }
 
 [hidden] {

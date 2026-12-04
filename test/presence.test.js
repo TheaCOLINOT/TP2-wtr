@@ -1,8 +1,8 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
 const { io: createClient } = require("socket.io-client");
-const { ROOMS } = require("../participant-store");
-const { createServer } = require("../server");
+const { ROOMS } = require("../dist/participant-store");
+const { createServer } = require("../dist/server");
 
 function openClient(address) {
   return new Promise((resolve, reject) => {
@@ -78,4 +78,49 @@ test("Socket.IO handles login, room changes, live presence, and disconnects", as
   const reconnect = await openClient(address);
   clients.push(reconnect);
   assert.equal((await acknowledge(reconnect, "participant:connect", "Alex")).ok, true);
+});
+
+test("animators authenticate and receive live room presence", async (t) => {
+  const server = createServer();
+  server.httpServer.listen(0);
+  await new Promise((resolve) => server.httpServer.once("listening", resolve));
+  const address = `http://localhost:${server.httpServer.address().port}`;
+  const clients = [];
+
+  t.after(async () => {
+    for (const client of clients) {
+      client.disconnect();
+    }
+    await new Promise((resolve) => server.io.close(resolve));
+  });
+
+  const animator = await openClient(address);
+  clients.push(animator);
+  const initialPresence = new Promise((resolve) => {
+    animator.once("animator:presence", resolve);
+  });
+  assert.deepEqual(
+    await acknowledge(animator, "animator:authenticate", "wrong-token"),
+    { ok: false, error: "Token animateur invalide." },
+  );
+  assert.deepEqual(
+    await acknowledge(animator, "animator:authenticate", "test-animateur-token"),
+    { ok: true },
+  );
+  assert.deepEqual(await initialPresence, {
+    rooms: [
+      { room: ROOMS[0], members: [] },
+      { room: ROOMS[1], members: [] },
+      { room: ROOMS[2], members: [] },
+    ],
+  });
+
+  const participant = await openClient(address);
+  clients.push(participant);
+  await acknowledge(participant, "participant:connect", "Camille");
+  const nextPresence = new Promise((resolve) => {
+    animator.once("animator:presence", resolve);
+  });
+  await acknowledge(participant, "participant:join-room", ROOMS[0]);
+  assert.deepEqual((await nextPresence).rooms[0].members, ["Camille"]);
 });

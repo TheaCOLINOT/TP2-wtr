@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#f5f7fb">
+    <title>Espace animateur — Sondages en direct</title>
+    <link rel="stylesheet" href="/styles.css">
+  </head>
+  <body>
+    <main class="page">
+      <header class="page-header">
+        <p class="eyebrow">Salon de conférences</p>
+        <h1>Espace animateur</h1>
+        <p class="subtitle">Suivez en direct la présence dans chaque salle.</p>
+        <a class="page-link" href="/">Retour aux participants</a>
+      </header>
+
+      <section id="login-panel" class="panel" aria-labelledby="login-title">
+        <h2 id="login-title">Connexion animateur</h2>
+        <form id="login-form">
+          <label for="token">Token animateur</label>
+          <div class="form-row">
+            <input id="token" name="token" type="password" autocomplete="current-password" required>
+            <button type="submit">Se connecter</button>
+          </div>
+          <p id="login-message" class="message" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section id="presence-panel" class="panel" aria-labelledby="presence-title" hidden>
+        <div class="welcome-row">
+          <div>
+            <h2 id="presence-title">Présence en direct</h2>
+            <p class="subtitle">Les listes se mettent à jour automatiquement.</p>
+          </div>
+          <span class="connection-indicator">Connecté</span>
+        </div>
+        <div id="room-list" class="animator-room-list" aria-live="polite"></div>
+      </section>
+    </main>
+    <script src="http://localhost:3001/socket.io/socket.io.js"></script>
+    <script src="/animator.js"></script>
+  </body>
+</html>

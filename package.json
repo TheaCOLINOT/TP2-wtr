@@ -3,17 +3,24 @@
   "version": "1.0.0",
   "private": true,
   "description": "Présence en temps réel dans les salles d'un salon de conférences",
-  "main": "server.js",
+  "main": "dist/server.js",
+  "engines": {
+    "node": ">=18"
+  },
   "scripts": {
-    "start": "node server.js",
-    "test": "node --test"
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/server.js",
+    "test": "npm run build && node --test"
   },
   "dependencies": {
     "express": "^5.1.0",
     "socket.io": "^4.8.1"
   },
   "devDependencies": {
-    "socket.io-client": "^4.8.4"
+    "@types/express": "^5.0.3",
+    "@types/node": "^22.15.30",
+    "socket.io-client": "^4.8.4",
+    "typescript": "^5.8.3"
   },
   "overrides": {
     "ws": "^8.23.1"
