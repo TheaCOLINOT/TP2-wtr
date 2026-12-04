@@ -33,6 +33,20 @@ function nextEvent(client, event) {
   });
 }
 
+function didNotReceiveEvent(client, event, duration = 100) {
+  return new Promise((resolve) => {
+    let received = false;
+    const recordEvent = () => {
+      received = true;
+    };
+    client.on(event, recordEvent);
+    setTimeout(() => {
+      client.off(event, recordEvent);
+      resolve(!received);
+    }, duration);
+  });
+}
+
 function nextRoomMembers(client, room) {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
@@ -328,6 +342,85 @@ test("late participants receive an open poll and its current results", async (t)
     counts: [1, 0],
     totalVotes: 1,
   });
+});
+
+test("accepted votes update only their room members and authenticated animators", async (t) => {
+  const previousAnimatorToken = process.env.ANIMATOR_TOKEN;
+  process.env.ANIMATOR_TOKEN = "test-animateur-token";
+  const server = createServer();
+  server.httpServer.listen(0);
+  await new Promise((resolve) => server.httpServer.once("listening", resolve));
+  const address = `http://localhost:${server.httpServer.address().port}`;
+  const animator = await openClient(address);
+  const voter = await openClient(address);
+  const roomMember = await openClient(address);
+  const otherRoomParticipant = await openClient(address);
+  const unjoinedParticipant = await openClient(address);
+  const clients = [animator, voter, roomMember, otherRoomParticipant, unjoinedParticipant];
+
+  t.after(async () => {
+    for (const client of clients) {
+      client.disconnect();
+    }
+    await new Promise((resolve) => server.io.close(resolve));
+    if (previousAnimatorToken === undefined) {
+      delete process.env.ANIMATOR_TOKEN;
+    } else {
+      process.env.ANIMATOR_TOKEN = previousAnimatorToken;
+    }
+  });
+
+  await acknowledge(animator, "animator:authenticate", "test-animateur-token");
+  await acknowledge(voter, "participant:connect", "Camille");
+  await acknowledge(roomMember, "participant:connect", "Alex");
+  await acknowledge(otherRoomParticipant, "participant:connect", "Sam");
+  await acknowledge(unjoinedParticipant, "participant:connect", "Lou");
+  await acknowledge(voter, "participant:join-room", ROOMS[0]);
+  await acknowledge(roomMember, "participant:join-room", ROOMS[0]);
+  await acknowledge(otherRoomParticipant, "participant:join-room", ROOMS[1]);
+  await acknowledge(animator, "animator:open-poll", {
+    room: ROOMS[0],
+    question: "Question ?",
+    choices: ["Oui", "Non"],
+  });
+
+  const resultsForVoter = nextEvent(voter, "poll:results");
+  const resultsForRoomMember = nextEvent(roomMember, "poll:results");
+  const statusForAnimator = nextEvent(animator, "animator:poll-status");
+  const noResultsForOtherRoom = didNotReceiveEvent(otherRoomParticipant, "poll:results");
+  const noResultsForUnjoinedParticipant = didNotReceiveEvent(unjoinedParticipant, "poll:results");
+
+  assert.deepEqual(await acknowledge(voter, "participant:vote", 1), { ok: true });
+
+  const expectedResults = {
+    room: ROOMS[0],
+    question: "Question ?",
+    choices: ["Oui", "Non"],
+    counts: [0, 1],
+    totalVotes: 1,
+  };
+  assert.deepEqual(await resultsForVoter, expectedResults);
+  assert.deepEqual(await resultsForRoomMember, expectedResults);
+  assert.deepEqual(await statusForAnimator, {
+    room: ROOMS[0],
+    poll: {
+      room: ROOMS[0],
+      question: "Question ?",
+      choices: ["Oui", "Non"],
+    },
+    results: expectedResults,
+  });
+  assert.equal(await noResultsForOtherRoom, true);
+  assert.equal(await noResultsForUnjoinedParticipant, true);
+
+  const noResultsForDuplicateVote = didNotReceiveEvent(roomMember, "poll:results");
+  const noStatusForDuplicateVote = didNotReceiveEvent(animator, "animator:poll-status");
+  assert.deepEqual(await acknowledge(voter, "participant:vote", 0), {
+    ok: false,
+    error: "Vote déjà fait.",
+  });
+  assert.equal(await noResultsForDuplicateVote, true);
+  assert.equal(await noStatusForDuplicateVote, true);
 });
 
 test("animators close polls, reject later votes, and broadcast final results", async (t) => {
