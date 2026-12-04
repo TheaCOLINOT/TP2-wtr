@@ -21,7 +21,7 @@ export function createServer() {
   >(httpServer, { transports: ["websocket"] });
   const participants = new ParticipantStore();
   const animatorSocketIds = new Set<string>();
-  const animatorToken = process.env.ANIMATOR_TOKEN || "test-animateur-token";
+  const animatorToken = process.env.ANIMATOR_TOKEN;
 
   function broadcastAnimatorPresence(): void {
     const snapshot = participants.getPresence();
@@ -63,7 +63,14 @@ export function createServer() {
     });
 
     socket.on("animator:authenticate", (token, acknowledge) => {
+      if (!animatorToken) {
+        animatorSocketIds.delete(socket.id);
+        acknowledge?.({ ok: false, error: "L'espace animateur n'est pas configuré." });
+        return;
+      }
+
       if (typeof token !== "string" || token !== animatorToken) {
+        animatorSocketIds.delete(socket.id);
         acknowledge?.({ ok: false, error: "Token animateur invalide." });
         return;
       }

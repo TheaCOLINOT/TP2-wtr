@@ -81,6 +81,8 @@ test("Socket.IO handles login, room changes, live presence, and disconnects", as
 });
 
 test("animators authenticate and receive live room presence", async (t) => {
+  const previousAnimatorToken = process.env.ANIMATOR_TOKEN;
+  process.env.ANIMATOR_TOKEN = "test-animateur-token";
   const server = createServer();
   server.httpServer.listen(0);
   await new Promise((resolve) => server.httpServer.once("listening", resolve));
@@ -92,6 +94,11 @@ test("animators authenticate and receive live room presence", async (t) => {
       client.disconnect();
     }
     await new Promise((resolve) => server.io.close(resolve));
+    if (previousAnimatorToken === undefined) {
+      delete process.env.ANIMATOR_TOKEN;
+    } else {
+      process.env.ANIMATOR_TOKEN = previousAnimatorToken;
+    }
   });
 
   const animator = await openClient(address);
@@ -123,4 +130,43 @@ test("animators authenticate and receive live room presence", async (t) => {
   });
   await acknowledge(participant, "participant:join-room", ROOMS[0]);
   assert.deepEqual((await nextPresence).rooms[0].members, ["Camille"]);
+
+  let receivedPresenceAfterFailure = false;
+  const recordPresence = () => {
+    receivedPresenceAfterFailure = true;
+  };
+  animator.on("animator:presence", recordPresence);
+  assert.deepEqual(
+    await acknowledge(animator, "animator:authenticate", "wrong-token"),
+    { ok: false, error: "Token animateur invalide." },
+  );
+  await acknowledge(participant, "participant:join-room", ROOMS[1]);
+  await new Promise((resolve) => setTimeout(resolve, 25));
+  animator.off("animator:presence", recordPresence);
+  assert.equal(receivedPresenceAfterFailure, false);
+});
+
+test("animator authentication is refused when ANIMATOR_TOKEN is missing", async (t) => {
+  const previousAnimatorToken = process.env.ANIMATOR_TOKEN;
+  delete process.env.ANIMATOR_TOKEN;
+  const server = createServer();
+  server.httpServer.listen(0);
+  await new Promise((resolve) => server.httpServer.once("listening", resolve));
+  const address = `http://localhost:${server.httpServer.address().port}`;
+  const client = await openClient(address);
+
+  t.after(async () => {
+    client.disconnect();
+    await new Promise((resolve) => server.io.close(resolve));
+    if (previousAnimatorToken === undefined) {
+      delete process.env.ANIMATOR_TOKEN;
+    } else {
+      process.env.ANIMATOR_TOKEN = previousAnimatorToken;
+    }
+  });
+
+  assert.deepEqual(
+    await acknowledge(client, "animator:authenticate", "test-animateur-token"),
+    { ok: false, error: "L'espace animateur n'est pas configuré." },
+  );
 });

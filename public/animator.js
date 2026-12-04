@@ -41,6 +41,8 @@ function authenticate(token) {
   socket.emit("animator:authenticate", token, (result) => {
     if (!result.ok) {
       authenticated = false;
+      presencePanel.hidden = true;
+      loginPanel.hidden = false;
       loginMessage.textContent = result.error;
       return;
     }
