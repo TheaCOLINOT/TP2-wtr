@@ -33,6 +33,7 @@ export function createServer() {
   const participants = new ParticipantStore();
   const animatorSocketIds = new Set<string>();
   const activePolls = new Map<RoomName, { poll: Poll; votes: Map<string, number> }>();
+  const closedPollRooms = new Set<RoomName>();
   const animatorToken = process.env.ANIMATOR_TOKEN;
 
   function getPollResults(room: RoomName, activePoll: { poll: Poll; votes: Map<string, number> }): PollResults {
@@ -119,13 +120,18 @@ export function createServer() {
     socket.on("participant:vote", (choiceIndex, acknowledge) => {
       const room = participants.getRoom(socket.id);
       if (!room) {
-        acknowledge?.({ ok: false, error: "Rejoignez une salle avant de voter." });
+        acknowledge?.({ ok: false, error: "Participant hors de la salle." });
         return;
       }
 
       const activePoll = activePolls.get(room);
       if (!activePoll) {
-        acknowledge?.({ ok: false, error: "Aucun sondage ouvert dans cette salle." });
+        acknowledge?.({
+          ok: false,
+          error: closedPollRooms.has(room)
+            ? "Sondage clos."
+            : "Aucun sondage ouvert dans cette salle.",
+        });
         return;
       }
 
@@ -135,16 +141,22 @@ export function createServer() {
         choiceIndex < 0 ||
         choiceIndex >= activePoll.poll.choices.length
       ) {
-        acknowledge?.({ ok: false, error: "Ce choix de vote est invalide." });
+        acknowledge?.({ ok: false, error: "Choix inconnu." });
         return;
       }
 
-      if (activePoll.votes.has(socket.id)) {
-        acknowledge?.({ ok: false, error: "Vous avez déjà voté pour ce sondage." });
+      const pseudo = participants.getPseudo(socket.id);
+      if (!pseudo) {
+        acknowledge?.({ ok: false, error: "Participant hors de la salle." });
         return;
       }
 
-      activePoll.votes.set(socket.id, choiceIndex);
+      if (activePoll.votes.has(pseudo)) {
+        acknowledge?.({ ok: false, error: "Vote déjà fait." });
+        return;
+      }
+
+      activePoll.votes.set(pseudo, choiceIndex);
       broadcastPollResults(room, activePoll);
       acknowledge?.({ ok: true });
     });
@@ -231,6 +243,7 @@ export function createServer() {
       };
       const activePoll = { poll, votes: new Map<string, number>() };
       activePolls.set(room, activePoll);
+      closedPollRooms.delete(room);
       io.to(room).emit("poll:opened", poll);
       broadcastPollStatus(room, poll, getPollResults(room, activePoll));
       acknowledge?.({ ok: true, poll: { ...poll, choices: [...poll.choices] } });
@@ -271,6 +284,7 @@ export function createServer() {
       };
 
       activePolls.delete(rawRoom);
+      closedPollRooms.add(rawRoom);
       io.to(rawRoom).emit("poll:closed", results);
       broadcastPollStatus(rawRoom, null, results);
       acknowledge?.({ ok: true, results });

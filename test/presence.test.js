@@ -303,6 +303,10 @@ test("late participants receive an open poll and its current results", async (t)
     question: "Question ?",
     choices: ["Oui", "Non"],
   });
+  assert.deepEqual(await acknowledge(firstParticipant, "participant:vote", 2), {
+    ok: false,
+    error: "Choix inconnu.",
+  });
   assert.deepEqual(await acknowledge(firstParticipant, "participant:vote", 0), { ok: true });
 
   const opened = nextEvent(lateParticipant, "poll:opened");
@@ -349,6 +353,11 @@ test("animators close polls, reject later votes, and broadcast final results", a
     }
   });
 
+  assert.deepEqual(await acknowledge(firstParticipant, "participant:vote", 0), {
+    ok: false,
+    error: "Participant hors de la salle.",
+  });
+
   assert.deepEqual(
     await acknowledge(animator, "animator:close-poll", ROOMS[0]),
     {
@@ -378,7 +387,7 @@ test("animators close polls, reject later votes, and broadcast final results", a
   assert.deepEqual(await acknowledge(secondParticipant, "participant:vote", 1), { ok: true });
   assert.deepEqual(await acknowledge(firstParticipant, "participant:vote", 1), {
     ok: false,
-    error: "Vous avez déjà voté pour ce sondage.",
+    error: "Vote déjà fait.",
   });
 
   const firstResults = nextEvent(firstParticipant, "poll:closed");
@@ -396,7 +405,7 @@ test("animators close polls, reject later votes, and broadcast final results", a
   assert.deepEqual(await secondResults, expectedResults);
   assert.deepEqual(await acknowledge(firstParticipant, "participant:vote", 0), {
     ok: false,
-    error: "Aucun sondage ouvert dans cette salle.",
+    error: "Sondage clos.",
   });
   assert.deepEqual(await acknowledge(animator, "animator:close-poll", ROOMS[0]), {
     ok: false,

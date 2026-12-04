@@ -77,6 +77,10 @@ export class ParticipantStore {
     return this.participants.get(socketId)?.room ?? null;
   }
 
+  getPseudo(socketId: string): string | null {
+    return this.participants.get(socketId)?.pseudo ?? null;
+  }
+
   getPresence(): PresenceSnapshot {
     return {
       rooms: ROOMS.map((room) => ({ room, members: this.getMembers(room) })),

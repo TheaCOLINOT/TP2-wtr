@@ -119,7 +119,7 @@ pollVoteForm.addEventListener("submit", (event) => {
 
   pollMessage.textContent = "";
   socket.emit("participant:vote", Number(selectedChoice.value), (result) => {
-    pollMessage.textContent = result.ok ? "Votre vote a été enregistré." : result.error;
+    pollMessage.textContent = result.ok ? "Vote accepté." : `Vote refusé : ${result.error}`;
     pollMessage.classList.toggle("success-message", result.ok);
     if (result.ok) {
       pollVoteForm.querySelectorAll("input, button").forEach((input) => {
