@@ -289,8 +289,80 @@ input:focus-visible {
   margin-top: 0.3rem;
 }
 
+.poll-close {
+  background: #a83232;
+}
+
+.poll-close:hover {
+  background: #872727;
+}
+
+.poll-state {
+  margin: 0;
+  color: #42516a;
+  line-height: 1.5;
+}
+
+.poll-results {
+  display: grid;
+  gap: 0.4rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.poll-results li {
+  color: #42516a;
+}
+
 .poll-message.success-message {
   color: #187044;
+}
+
+.poll-panel {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid #e9edf4;
+}
+
+.poll-panel h3 {
+  margin-bottom: 1rem;
+}
+
+.poll-panel fieldset {
+  display: grid;
+  gap: 0.65rem;
+  margin: 0 0 1rem;
+  padding: 0;
+  border: 0;
+}
+
+.poll-panel fieldset label {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  margin: 0;
+}
+
+.poll-panel input[type="radio"] {
+  flex: none;
+  width: auto;
+  margin: 0;
+}
+
+.poll-panel ul {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.poll-panel li {
+  padding: 0.55rem 0.65rem;
+  border: 1px solid #e7ebf3;
+  border-radius: 0.55rem;
+  background: #fff;
 }
 
 [hidden] {

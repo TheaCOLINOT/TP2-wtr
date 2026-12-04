@@ -12,6 +12,14 @@ const membersPanel = document.querySelector("#members-panel");
 const membersTitle = document.querySelector("#members-title");
 const membersCount = document.querySelector("#members-count");
 const membersList = document.querySelector("#members-list");
+const pollPanel = document.querySelector("#poll-panel");
+const pollQuestion = document.querySelector("#poll-question");
+const pollVoteForm = document.querySelector("#poll-vote-form");
+const pollChoices = document.querySelector("#poll-choices");
+const pollMessage = document.querySelector("#poll-message");
+const pollResultsPanel = document.querySelector("#poll-results-panel");
+const pollResultsCount = document.querySelector("#poll-results-count");
+const pollResultsList = document.querySelector("#poll-results-list");
 
 let pseudo = "";
 let activeRoom = null;
@@ -26,6 +34,7 @@ socket.on("disconnect", () => {
   activeRoom = null;
   participantPanel.hidden = true;
   membersPanel.hidden = true;
+  pollPanel.hidden = true;
   loginPanel.hidden = false;
   loginMessage.textContent = "Connexion interrompue. Reconnectez-vous pour rejoindre une salle.";
 });
@@ -45,6 +54,18 @@ socket.on("rooms", (rooms) => {
 socket.on("room:members", ({ room, members }) => {
   if (room === activeRoom) {
     renderMembers(room, members);
+  }
+});
+
+socket.on("poll:opened", (poll) => {
+  if (poll.room === activeRoom) {
+    renderPoll(poll);
+  }
+});
+
+socket.on("poll:closed", (results) => {
+  if (results.room === activeRoom) {
+    renderPollResults(results);
   }
 });
 
@@ -71,6 +92,7 @@ loginForm.addEventListener("submit", (event) => {
 
 function joinRoom(room) {
   roomMessage.textContent = "";
+  pollPanel.hidden = true;
   socket.emit("participant:join-room", room, (result) => {
     if (!result.ok) {
       roomMessage.textContent = result.error;
@@ -78,6 +100,62 @@ function joinRoom(room) {
     }
     activeRoom = result.room;
     renderMembers(result.room, result.members);
+  });
+}
+
+pollVoteForm.addEventListener("submit", (event) => {
+  event.preventDefault();
+  const selectedChoice = pollChoices.querySelector('input[name="poll-choice"]:checked');
+  if (!selectedChoice) {
+    pollMessage.textContent = "Sélectionnez un choix pour voter.";
+    return;
+  }
+
+  pollMessage.textContent = "";
+  socket.emit("participant:vote", Number(selectedChoice.value), (result) => {
+    pollMessage.textContent = result.ok ? "Votre vote a été enregistré." : result.error;
+    pollMessage.classList.toggle("success-message", result.ok);
+    if (result.ok) {
+      pollVoteForm.querySelectorAll("input, button").forEach((input) => {
+        input.disabled = true;
+      });
+    }
+  });
+});
+
+function renderPoll(poll) {
+  pollPanel.hidden = false;
+  pollQuestion.textContent = poll.question;
+  pollChoices.replaceChildren();
+  pollResultsPanel.hidden = true;
+  pollVoteForm.hidden = false;
+  pollMessage.textContent = "";
+  pollMessage.classList.remove("success-message");
+
+  poll.choices.forEach((choice, index) => {
+    const label = document.createElement("label");
+    const input = document.createElement("input");
+    input.type = "radio";
+    input.name = "poll-choice";
+    input.value = String(index);
+    input.required = index === 0;
+    label.append(input, document.createTextNode(choice));
+    pollChoices.append(label);
+  });
+}
+
+function renderPollResults(results) {
+  pollPanel.hidden = false;
+  pollQuestion.textContent = `${results.question} — sondage clôturé`;
+  pollVoteForm.hidden = true;
+  pollResultsPanel.hidden = false;
+  pollResultsCount.textContent = `${results.totalVotes} ${results.totalVotes === 1 ? "vote" : "votes"} au total`;
+  pollResultsList.replaceChildren();
+
+  results.choices.forEach((choice, index) => {
+    const item = document.createElement("li");
+    item.textContent = `${choice} : ${results.counts[index]} ${results.counts[index] === 1 ? "vote" : "votes"}`;
+    pollResultsList.append(item);
   });
 }
 

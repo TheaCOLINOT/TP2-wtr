@@ -27,6 +27,36 @@ socket.on("animator:presence", (snapshot) => {
   renderPresence(snapshot);
 });
 
+socket.on("animator:poll-status", ({ room, poll, results }) => {
+  const form = Array.from(pollFormList.querySelectorAll(".poll-form"))
+    .find((candidate) => candidate.dataset.room === room);
+  if (!form) {
+    return;
+  }
+
+  const closeButton = form.querySelector(".poll-close");
+  const status = form.querySelector(".poll-state");
+  const resultsList = form.querySelector(".poll-results");
+  form.querySelectorAll('input, button[type="submit"]').forEach((control) => {
+    control.disabled = Boolean(poll);
+  });
+  closeButton.hidden = !poll;
+  status.textContent = poll
+    ? `Sondage ouvert : ${poll.question}`
+    : results
+      ? `Sondage clôturé — ${results.totalVotes} ${results.totalVotes === 1 ? "vote" : "votes"}`
+      : "";
+  resultsList.replaceChildren();
+
+  if (results) {
+    results.choices.forEach((choice, index) => {
+      const item = document.createElement("li");
+      item.textContent = `${choice} : ${results.counts[index]}`;
+      resultsList.append(item);
+    });
+  }
+});
+
 loginForm.addEventListener("submit", (event) => {
   event.preventDefault();
   if (!socket.connected) {
@@ -83,6 +113,21 @@ pollFormList.addEventListener("submit", (event) => {
   );
 });
 
+pollFormList.addEventListener("click", (event) => {
+  const button = event.target.closest(".poll-close");
+  if (!button) {
+    return;
+  }
+
+  const form = button.closest(".poll-form");
+  const message = form.querySelector(".poll-message");
+  message.textContent = "";
+  socket.emit("animator:close-poll", form.dataset.room, (result) => {
+    message.textContent = result.ok ? "Sondage clôturé." : result.error;
+    message.classList.toggle("success-message", result.ok);
+  });
+});
+
 function renderPollForms(rooms) {
   pollFormList.replaceChildren();
 
@@ -126,12 +171,33 @@ function renderPollForms(rooms) {
     const submit = document.createElement("button");
     submit.type = "submit";
     submit.textContent = "Ouvrir le sondage";
+    const closeButton = document.createElement("button");
+    closeButton.type = "button";
+    closeButton.className = "poll-close";
+    closeButton.textContent = "Clôturer le sondage";
+    closeButton.hidden = true;
+    const status = document.createElement("p");
+    status.className = "poll-state";
+    status.setAttribute("aria-live", "polite");
+    const results = document.createElement("ul");
+    results.className = "poll-results";
     const message = document.createElement("p");
     message.className = "message poll-message";
     message.setAttribute("role", "status");
     message.setAttribute("aria-live", "polite");
 
-    form.append(title, questionLabel, questionInput, choicesLabel, choices, submit, message);
+    form.append(
+      title,
+      questionLabel,
+      questionInput,
+      choicesLabel,
+      choices,
+      submit,
+      closeButton,
+      status,
+      results,
+      message,
+    );
     pollFormList.append(form);
   }
 }

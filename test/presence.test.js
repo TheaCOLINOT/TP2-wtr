@@ -18,6 +18,21 @@ function acknowledge(client, event, value) {
   });
 }
 
+function nextEvent(client, event) {
+  return new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      client.off(event, receive);
+      reject(new Error(`Aucun événement ${event} reçu`));
+    }, 2000);
+    const receive = (message) => {
+      clearTimeout(timeout);
+      client.off(event, receive);
+      resolve(message);
+    };
+    client.on(event, receive);
+  });
+}
+
 function nextRoomMembers(client, room) {
   return new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
@@ -254,6 +269,100 @@ test("authenticated animators open one valid poll per room", async (t) => {
     })).ok,
     true,
   );
+});
+
+test("animators close polls, reject later votes, and broadcast final results", async (t) => {
+  const previousAnimatorToken = process.env.ANIMATOR_TOKEN;
+  process.env.ANIMATOR_TOKEN = "test-animateur-token";
+  const server = createServer();
+  server.httpServer.listen(0);
+  await new Promise((resolve) => server.httpServer.once("listening", resolve));
+  const address = `http://localhost:${server.httpServer.address().port}`;
+  const animator = await openClient(address);
+  const firstParticipant = await openClient(address);
+  const secondParticipant = await openClient(address);
+
+  t.after(async () => {
+    animator.disconnect();
+    firstParticipant.disconnect();
+    secondParticipant.disconnect();
+    await new Promise((resolve) => server.io.close(resolve));
+    if (previousAnimatorToken === undefined) {
+      delete process.env.ANIMATOR_TOKEN;
+    } else {
+      process.env.ANIMATOR_TOKEN = previousAnimatorToken;
+    }
+  });
+
+  assert.deepEqual(
+    await acknowledge(animator, "animator:close-poll", ROOMS[0]),
+    {
+      ok: false,
+      error: "Authentifiez-vous comme animateur avant de clôturer un sondage.",
+    },
+  );
+  await acknowledge(animator, "animator:authenticate", "test-animateur-token");
+  await acknowledge(firstParticipant, "participant:connect", "Camille");
+  await acknowledge(secondParticipant, "participant:connect", "Alex");
+  await acknowledge(firstParticipant, "participant:join-room", ROOMS[0]);
+  await acknowledge(secondParticipant, "participant:join-room", ROOMS[0]);
+
+  const firstPollOpened = nextEvent(firstParticipant, "poll:opened");
+  const secondPollOpened = nextEvent(secondParticipant, "poll:opened");
+  assert.equal(
+    (await acknowledge(animator, "animator:open-poll", {
+      room: ROOMS[0],
+      question: "Question ?",
+      choices: ["Oui", "Non"],
+    })).ok,
+    true,
+  );
+  await Promise.all([firstPollOpened, secondPollOpened]);
+
+  assert.deepEqual(await acknowledge(firstParticipant, "participant:vote", 0), { ok: true });
+  assert.deepEqual(await acknowledge(secondParticipant, "participant:vote", 1), { ok: true });
+  assert.deepEqual(await acknowledge(firstParticipant, "participant:vote", 1), {
+    ok: false,
+    error: "Vous avez déjà voté pour ce sondage.",
+  });
+
+  const firstResults = nextEvent(firstParticipant, "poll:closed");
+  const secondResults = nextEvent(secondParticipant, "poll:closed");
+  const closeResult = await acknowledge(animator, "animator:close-poll", ROOMS[0]);
+  const expectedResults = {
+    room: ROOMS[0],
+    question: "Question ?",
+    choices: ["Oui", "Non"],
+    counts: [1, 1],
+    totalVotes: 2,
+  };
+  assert.deepEqual(closeResult, { ok: true, results: expectedResults });
+  assert.deepEqual(await firstResults, expectedResults);
+  assert.deepEqual(await secondResults, expectedResults);
+  assert.deepEqual(await acknowledge(firstParticipant, "participant:vote", 0), {
+    ok: false,
+    error: "Aucun sondage ouvert dans cette salle.",
+  });
+  assert.deepEqual(await acknowledge(animator, "animator:close-poll", ROOMS[0]), {
+    ok: false,
+    error: "Aucun sondage ouvert dans cette salle.",
+  });
+
+  await acknowledge(animator, "animator:open-poll", {
+    room: ROOMS[0],
+    question: "Sans votes ?",
+    choices: ["A", "B"],
+  });
+  assert.deepEqual(await acknowledge(animator, "animator:close-poll", ROOMS[0]), {
+    ok: true,
+    results: {
+      room: ROOMS[0],
+      question: "Sans votes ?",
+      choices: ["A", "B"],
+      counts: [0, 0],
+      totalVotes: 0,
+    },
+  });
 });
 
 test("animator authentication is refused when ANIMATOR_TOKEN is missing", async (t) => {

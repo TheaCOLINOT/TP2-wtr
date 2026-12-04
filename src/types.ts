@@ -22,6 +22,20 @@ export interface Poll {
   choices: string[];
 }
 
+export interface PollResults {
+  room: RoomName;
+  question: string;
+  choices: string[];
+  counts: number[];
+  totalVotes: number;
+}
+
+export interface AnimatorPollStatus {
+  room: RoomName;
+  poll: Poll | null;
+  results?: PollResults;
+}
+
 export type ConnectResult =
   | { ok: true; participant: Participant }
   | { ok: false; error: string };
@@ -44,6 +58,14 @@ export type PollOpenResult =
   | { ok: true; poll: Poll }
   | { ok: false; error: string };
 
+export type PollCloseResult =
+  | { ok: true; results: PollResults }
+  | { ok: false; error: string };
+
+export type PollVoteResult =
+  | { ok: true }
+  | { ok: false; error: string };
+
 export interface ClientToServerEvents {
   "participant:connect": (
     pseudo: unknown,
@@ -53,6 +75,10 @@ export interface ClientToServerEvents {
     room: unknown,
     acknowledge?: (result: JoinRoomResult) => void,
   ) => void;
+  "participant:vote": (
+    choiceIndex: unknown,
+    acknowledge?: (result: PollVoteResult) => void,
+  ) => void;
   "animator:authenticate": (
     token: unknown,
     acknowledge?: (result: AuthenticationResult) => void,
@@ -61,13 +87,19 @@ export interface ClientToServerEvents {
     request: unknown,
     acknowledge?: (result: PollOpenResult) => void,
   ) => void;
+  "animator:close-poll": (
+    room: unknown,
+    acknowledge?: (result: PollCloseResult) => void,
+  ) => void;
 }
 
 export interface ServerToClientEvents {
   rooms: (rooms: readonly RoomName[]) => void;
   "room:members": (message: RoomMembers) => void;
   "animator:presence": (snapshot: PresenceSnapshot) => void;
+  "animator:poll-status": (status: AnimatorPollStatus) => void;
   "poll:opened": (poll: Poll) => void;
+  "poll:closed": (results: PollResults) => void;
 }
 
 export interface InterServerEvents {}

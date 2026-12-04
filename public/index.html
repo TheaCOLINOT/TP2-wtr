@@ -50,6 +50,19 @@
             <ul id="members-list"></ul>
           </section>
         </div>
+
+        <section id="poll-panel" class="poll-panel" aria-live="polite" hidden>
+          <h3 id="poll-question"></h3>
+          <form id="poll-vote-form">
+            <fieldset id="poll-choices"></fieldset>
+            <button type="submit">Voter</button>
+            <p id="poll-message" class="message" role="status" aria-live="polite"></p>
+          </form>
+          <div id="poll-results-panel" hidden>
+            <p id="poll-results-count" class="members-count"></p>
+            <ul id="poll-results-list"></ul>
+          </div>
+        </section>
       </section>
     </main>
     <script src="http://localhost:3001/socket.io/socket.io.js"></script>

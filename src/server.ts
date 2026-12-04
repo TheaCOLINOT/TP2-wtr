@@ -6,6 +6,7 @@ import {
   ROOMS,
   type ClientToServerEvents,
   type InterServerEvents,
+  type PollResults,
   type Poll,
   type RoomName,
   type ServerToClientEvents,
@@ -31,8 +32,18 @@ export function createServer() {
   >(httpServer, { transports: ["websocket"] });
   const participants = new ParticipantStore();
   const animatorSocketIds = new Set<string>();
-  const activePolls = new Map<RoomName, Poll>();
+  const activePolls = new Map<RoomName, { poll: Poll; votes: Map<string, number> }>();
   const animatorToken = process.env.ANIMATOR_TOKEN;
+
+  function broadcastPollStatus(
+    room: RoomName,
+    poll: Poll | null,
+    results?: PollResults,
+  ): void {
+    for (const socketId of animatorSocketIds) {
+      io.to(socketId).emit("animator:poll-status", { room, poll, results });
+    }
+  }
 
   function broadcastAnimatorPresence(): void {
     const snapshot = participants.getPresence();
@@ -70,7 +81,43 @@ export function createServer() {
         room: result.room,
         members: result.members,
       });
+      const activePoll = activePolls.get(result.room);
+      if (activePoll) {
+        socket.emit("poll:opened", activePoll.poll);
+      }
       broadcastAnimatorPresence();
+    });
+
+    socket.on("participant:vote", (choiceIndex, acknowledge) => {
+      const room = participants.getRoom(socket.id);
+      if (!room) {
+        acknowledge?.({ ok: false, error: "Rejoignez une salle avant de voter." });
+        return;
+      }
+
+      const activePoll = activePolls.get(room);
+      if (!activePoll) {
+        acknowledge?.({ ok: false, error: "Aucun sondage ouvert dans cette salle." });
+        return;
+      }
+
+      if (
+        typeof choiceIndex !== "number" ||
+        !Number.isInteger(choiceIndex) ||
+        choiceIndex < 0 ||
+        choiceIndex >= activePoll.poll.choices.length
+      ) {
+        acknowledge?.({ ok: false, error: "Ce choix de vote est invalide." });
+        return;
+      }
+
+      if (activePoll.votes.has(socket.id)) {
+        acknowledge?.({ ok: false, error: "Vous avez déjà voté pour ce sondage." });
+        return;
+      }
+
+      activePoll.votes.set(socket.id, choiceIndex);
+      acknowledge?.({ ok: true });
     });
 
     socket.on("animator:authenticate", (token, acknowledge) => {
@@ -89,6 +136,13 @@ export function createServer() {
       animatorSocketIds.add(socket.id);
       acknowledge?.({ ok: true });
       socket.emit("animator:presence", participants.getPresence());
+      for (const room of ROOMS) {
+        const activePoll = activePolls.get(room);
+        socket.emit("animator:poll-status", {
+          room,
+          poll: activePoll?.poll ?? null,
+        });
+      }
     });
 
     socket.on("animator:open-poll", (request, acknowledge) => {
@@ -145,9 +199,50 @@ export function createServer() {
         question: question.trim(),
         choices: choices.map((choice) => choice.trim()),
       };
-      activePolls.set(room, poll);
+      activePolls.set(room, { poll, votes: new Map() });
       io.to(room).emit("poll:opened", poll);
+      broadcastPollStatus(room, poll);
       acknowledge?.({ ok: true, poll: { ...poll, choices: [...poll.choices] } });
+    });
+
+    socket.on("animator:close-poll", (rawRoom, acknowledge) => {
+      if (!animatorSocketIds.has(socket.id)) {
+        acknowledge?.({
+          ok: false,
+          error: "Authentifiez-vous comme animateur avant de clôturer un sondage.",
+        });
+        return;
+      }
+
+      if (!isRoomName(rawRoom)) {
+        acknowledge?.({ ok: false, error: "Cette salle n'existe pas." });
+        return;
+      }
+
+      const activePoll = activePolls.get(rawRoom);
+      if (!activePoll) {
+        acknowledge?.({
+          ok: false,
+          error: "Aucun sondage ouvert dans cette salle.",
+        });
+        return;
+      }
+
+      const counts = activePoll.poll.choices.map(() => 0);
+      for (const choiceIndex of activePoll.votes.values()) {
+        counts[choiceIndex] += 1;
+      }
+      const results: PollResults = {
+        ...activePoll.poll,
+        choices: [...activePoll.poll.choices],
+        counts,
+        totalVotes: activePoll.votes.size,
+      };
+
+      activePolls.delete(rawRoom);
+      io.to(rawRoom).emit("poll:closed", results);
+      broadcastPollStatus(rawRoom, null, results);
+      acknowledge?.({ ok: true, results });
     });
 
     socket.on("disconnect", () => {

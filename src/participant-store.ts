@@ -73,6 +73,10 @@ export class ParticipantStore {
       .sort((left, right) => left.localeCompare(right, "fr"));
   }
 
+  getRoom(socketId: string): RoomName | null {
+    return this.participants.get(socketId)?.room ?? null;
+  }
+
   getPresence(): PresenceSnapshot {
     return {
       rooms: ROOMS.map((room) => ({ room, members: this.getMembers(room) })),
